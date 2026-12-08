@@ -53,3 +53,5 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+
+# Rebuild preview for PhotoSwipe lifecycle fix
