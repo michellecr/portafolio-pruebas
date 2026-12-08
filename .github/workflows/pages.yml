@@ -20,6 +20,16 @@ jobs:
         with:
           node-version: 22
       - run: |
+          mkdir -p source/comparison/public/assets
+          cp source/assets/logo-vector.svg source/comparison/public/assets/
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('source/comparison/src/pages/index.astro')
+          s=p.read_text().replace("import '../../../assets/style.css';","import '../../../assets/style.css';\nimport '../../../assets/logo-fix.css';\nimport '../../../assets/mobile-footer.css';")
+          s=s.replace("src={raw+'assets/logo-vector.svg'}","src={import.meta.env.BASE_URL.replace(/\\/$/,'')+'/assets/logo-vector.svg'}")
+          p.write_text(s)
+          PY
+      - run: |
           npm install --no-audit --no-fund
           npm run build -- --base /portafolio-pruebas/B/
         working-directory: source/comparison
