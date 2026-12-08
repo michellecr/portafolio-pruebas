@@ -87,3 +87,5 @@ jobs:
 # Rebuild for compact Astro header
 
 # Rebuild balanced header
+
+# Rebuild editor initialization fix
