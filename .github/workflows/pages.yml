@@ -3,12 +3,19 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '17,47 * * * *'
+concurrency:
+  group: preview-pages
+  cancel-in-progress: false
 permissions:
   contents: read
   pages: write
   id-token: write
 jobs:
   build:
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,21 +23,35 @@ jobs:
           repository: michellecr/portafolio
           ref: feature/astro-svelte
           path: source
+      - name: Check source revision
+        id: check
+        run: |
+          revision=$(git -C source rev-parse HEAD)
+          deployed=$(curl -fsSL --max-time 15 https://michellecr.github.io/portafolio-pruebas/source-revision.txt || true)
+          if [ "${{ github.event_name }}" = schedule ] && [ "$revision" = "$deployed" ]; then
+            echo changed=false >> "$GITHUB_OUTPUT"
+          else
+            echo changed=true >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.check.outputs.changed == 'true'
         with:
           node-version: 22
-      - run: |
+      - if: steps.check.outputs.changed == 'true'
+        run: |
           mkdir -p source/comparison/public/assets
           cp source/assets/logo-vector.svg source/assets/favicon-camera.svg source/comparison/public/assets/
           cp -r source/admin source/comparison/public/admin
           rm -f source/comparison/public/admin/galerias.html
           sed -i 's@branch: feature/editor-visual-galerias@branch: feature/astro-svelte@; s@https://michellecr.github.io/portafolio/@https://michellecr.github.io/portafolio-pruebas/B/@g' source/comparison/public/admin/config.yml
           sed -i 's@galerias.html@../editor/@g' source/comparison/public/admin/index.html
-      - run: |
+      - if: steps.check.outputs.changed == 'true'
+        run: |
           npm install --no-audit --no-fund
           npm run build -- --base /portafolio-pruebas/B/
         working-directory: source/comparison
-      - run: |
+      - if: steps.check.outputs.changed == 'true'
+        run: |
           mkdir -p preview/A preview/B
           cp -r source/assets source/content source/uploads preview/A/
           cp source/index.html source/portfolio.html source/servicios.html source/contacto.html preview/A/
@@ -43,12 +64,15 @@ jobs:
               p.write_text(s)
           PY
           cp -r source/comparison/dist/. preview/B/
+          git -C source rev-parse HEAD > preview/source-revision.txt
           printf '<!doctype html><html lang="es"><meta charset="utf-8"><title>Pruebas de portafolio</title><h1>Comparación de arquitecturas</h1><p><a href="A/">JavaScript</a></p><p><a href="B/">Astro + Svelte</a></p></html>' > preview/index.html
-      - uses: actions/upload-pages-artifact@v3
+      - if: steps.check.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: preview
   deploy:
     needs: build
+    if: needs.build.outputs.changed == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
